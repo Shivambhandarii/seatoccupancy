@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { background: #e9eef7; -webkit-tap-highlight-color: transparent; }
+body { color: #0b2a6b; }
+
+@keyframes screen-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screen-in 0.28s ease-out; }
+@media (prefers-reduced-motion: reduce) { .screen-in { animation: none; } }
+
+/* Continuous traveling highlight on enrollment search bar */
+@property --border-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes border-orbit {
+  to { --border-angle: 360deg; }
+}
+
+.moving-border {
+  --border-angle: 0deg;
+  position: relative;
+  border-radius: 1rem;
+  padding: 2.5px;
+  background: conic-gradient(
+    from var(--border-angle),
+    #dce9fa 0deg 255deg,
+    #93c5fd 275deg,
+    #e0f2fe 292deg,
+    #bae6fd 308deg,
+    #dce9fa 328deg 360deg
+  );
+  animation: border-orbit 4.2s linear infinite;
+}
+
+.moving-border-error {
+  background: conic-gradient(
+    from var(--border-angle),
+    #fee2e2 0deg 255deg,
+    #fca5a5 275deg,
+    #fef2f2 292deg,
+    #fecaca 308deg,
+    #fee2e2 328deg 360deg
+  );
+  animation: border-orbit 4.2s linear infinite;
+}
+
+.moving-border-inner {
+  position: relative;
+  z-index: 1;
+  border-radius: calc(1rem - 2.5px);
+  background: #fff;
+}
+
+.moving-border:focus-within {
+  box-shadow: 0 0 0 4px rgba(186, 230, 253, 0.55);
+}
+
+/* Classroom map — same light streak, medium speed */
+.moving-border.classroom-map-frame {
+  border-radius: 1.5rem;
+  animation-duration: 3s;
+}
+.moving-border.classroom-map-frame .moving-border-inner {
+  border-radius: calc(1.5rem - 2.5px);
+  box-shadow: 0 6px 24px -8px rgba(11, 42, 107, 0.12);
+}
+
+/* Fallback: rotating ring when @property is unavailable */
+@supports not (background: conic-gradient(from 0deg, red, blue)) {
+  .moving-border {
+    padding: 2.5px;
+    overflow: hidden;
+    background: #c9d6ec;
+    animation: none;
+  }
+  .moving-border::before {
+    content: '';
+    position: absolute;
+    inset: -100%;
+    background: conic-gradient(from 0deg, #dce9fa, #bae6fd, #e0f2fe, #93c5fd, #dce9fa);
+    animation: border-orbit-fallback 4.2s linear infinite;
+  }
+  @keyframes border-orbit-fallback {
+    to { transform: rotate(360deg); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moving-border {
+    animation: none;
+    background: #c9d6ec;
+  }
+  .moving-border-error { background: #fecaca; }
+  .moving-border::before { animation: none; }
+}
