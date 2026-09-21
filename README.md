@@ -5,6 +5,39 @@
 
 Demo: use any enrolment from the class list (22110001–22110042, e.g. 22110033 for Shivam Bhandari).
 Numbers not in the roster open the "Not Found" screen.
-Optional: drop a campus photo at `public/hero.jpg` for the home hero.
-State lives in localStorage; use the menu on Home -> "Reset demo data" to start over.
-Deploy: push to GitHub and import in Vercel (no config needed).
+
+## Shared live occupancy (Firebase Firestore)
+
+Classroom occupancy lives in Firestore (`classrooms/classroom-a`), so it works on **Vercel** and any device on the internet. Check-in uses a Firestore transaction so two students cannot take the same chair. The app listens with `onSnapshot`, so Available / Occupied and the seat map update live. `localStorage` only remembers your current screen, not the classroom.
+
+Home → menu → **Reset demo data** clears the shared Firestore document.
+
+### 1. Create a Firebase project
+
+1. Open [Firebase Console](https://console.firebase.google.com/) → Add project.
+2. Build → **Firestore Database** → Create database (start in **test mode**, then paste `firestore.rules`).
+3. Project settings → Your apps → **Web** app → copy the config keys.
+
+### 2. Local env
+
+Copy `.env.example` to `.env.local` and fill in:
+
+```
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+```
+
+Restart `npm run dev`. The home **Live** badge turns green when Firestore is connected.
+
+Publish rules (CLI): `firebase deploy --only firestore:rules`  
+Or paste `firestore.rules` in Firestore → Rules.
+
+### 3. Vercel
+
+Add the same `NEXT_PUBLIC_FIREBASE_*` values in Vercel → Project → Settings → Environment Variables, then redeploy.
+
+Anyone with the Vercel URL can see the same classroom occupancy.

@@ -44,7 +44,7 @@ export function Seal({ size = 64 }: { size?: number }) {
   );
 }
 
-export function HomeHeader({ onReset }: { onReset: () => void }) {
+export function HomeHeader({ onReset }: { onReset: () => void | Promise<void> }) {
   const [open, setOpen] = useState(false);
   return (
     <header className="relative flex items-center gap-3 px-5 pb-3 pt-5">

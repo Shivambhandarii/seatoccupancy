@@ -57,7 +57,7 @@ export default function Home({ store }: { store: SeatStore }) {
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#E8F0FE] text-navy">
               <Building2 className="h-7 w-7" strokeWidth={2.25} aria-hidden />
             </span>
-            <div className="min-w-0 pt-0.5">
+            <div className="min-w-0 flex-1 pt-0.5">
               <h3 className="text-[20px] font-extrabold uppercase leading-tight tracking-tight text-[#001B44]">
                 {ROOM.name}
               </h3>
@@ -66,6 +66,10 @@ export default function Home({ store }: { store: SeatStore }) {
                 {ROOM.floor}
               </p>
             </div>
+            <span className={`mt-1 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${store.live ? 'bg-emerald-50 text-emerald-700' : 'bg-mist text-ink'}`}>
+              <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${store.live ? 'animate-pulse bg-emerald-500' : 'bg-slate-400'}`} />
+              {store.live ? 'Live' : 'Offline'}
+            </span>
           </div>
 
           <div className="mt-5 grid grid-cols-3 gap-2.5 text-center" aria-live="polite">

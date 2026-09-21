@@ -14,7 +14,7 @@ export default function CheckIn({ store }: { store: SeatStore }) {
   async function out() {
     setLoading(true);
     await sleep(800);
-    store.checkOut();
+    await store.checkOut();
   }
   return (
     <div>

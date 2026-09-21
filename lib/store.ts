@@ -1,6 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ALL_SEATS, TOTAL_SEATS, findStudent } from './data';
+import type { OccupancySnapshot } from './occupancy';
+import { checkInSeat, checkOutSeat, resetOccupancy, subscribeOccupancy } from './occupancy-firestore';
 
 export type Screen = 'home' | 'details' | 'seat' | 'checkedin' | 'checkout' | 'notfound';
 type Checkin = { seat: string; at: string };
@@ -9,12 +11,12 @@ type State = {
   screen: Screen;
   enrollment: string;
   selectedSeat: string | null;
-  occupied: Record<string, string>; // seat -> enrollment ('seed' = other students)
+  occupied: Record<string, string>;
   checkins: Record<string, Checkin>;
   lastCheckout: Checkout | null;
 };
 
-const KEY = 'iitr-seat-prototype-v3';
+const KEY = 'iitr-seat-prototype-v5';
 const initial = (): State => ({
   screen: 'home',
   enrollment: '',
@@ -24,50 +26,82 @@ const initial = (): State => ({
   lastCheckout: null,
 });
 
-// Repair anything odd that survived in localStorage so a refresh never breaks the flow.
-function normalise(p: State): State {
-  const s = { ...initial(), ...p };
-  const ok = !!findStudent(s.enrollment);
-  if ((s.screen === 'details' || s.screen === 'seat') && (!ok || s.checkins[s.enrollment])) s.screen = 'home';
-  if (s.screen === 'checkedin' && !s.checkins[s.enrollment]) s.screen = 'home';
-  if (s.screen === 'checkout' && !s.lastCheckout) s.screen = 'home';
-  if (s.screen === 'notfound' && !s.enrollment) s.screen = 'home';
-  return s;
+function applyOccupancy(s: State, snap: OccupancySnapshot): State {
+  let selectedSeat = s.selectedSeat;
+  if (selectedSeat && snap.occupied[selectedSeat] && snap.occupied[selectedSeat] !== s.enrollment) {
+    selectedSeat = null;
+  }
+  let screen = s.screen;
+  const mine = s.enrollment ? snap.checkins[s.enrollment] : undefined;
+  if (mine && (screen === 'details' || screen === 'seat')) screen = 'checkedin';
+  if (screen === 'checkedin' && s.enrollment && !mine) screen = 'home';
+  return { ...s, occupied: snap.occupied, checkins: snap.checkins, selectedSeat, screen };
+}
+
+function sessionFromStorage(): Partial<State> {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return {};
+    const p = JSON.parse(raw) as Partial<State>;
+    return {
+      screen: p.screen,
+      enrollment: p.enrollment,
+      selectedSeat: p.selectedSeat,
+      lastCheckout: p.lastCheckout,
+    };
+  } catch {
+    return {};
+  }
 }
 
 export function useSeatStore() {
   const [state, setState] = useState<State>(initial);
   const [ready, setReady] = useState(false);
+  const [live, setLive] = useState(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) setState(normalise(JSON.parse(raw) as State));
-    } catch {
-      /* corrupt storage -> start fresh */
-    }
-    setReady(true);
+    const session = sessionFromStorage();
+    setState((s) => ({ ...s, ...session }));
+
+    const unsub = subscribeOccupancy(
+      (snap) => {
+        setState((s) => applyOccupancy(s, snap));
+        setLive(true);
+        setReady(true);
+      },
+      () => {
+        setLive(false);
+        setReady(true);
+      },
+    );
+
+    return () => unsub();
   }, []);
 
   useEffect(() => {
     if (!ready) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
-    } catch {
-      /* storage full/blocked -> keep working in memory */
-    }
-  }, [state, ready]);
+      localStorage.setItem(KEY, JSON.stringify({
+        screen: state.screen,
+        enrollment: state.enrollment,
+        selectedSeat: state.selectedSeat,
+        lastCheckout: state.lastCheckout,
+      }));
+    } catch { /* storage blocked */ }
+  }, [state.screen, state.enrollment, state.selectedSeat, state.lastCheckout, ready]);
 
   const occupiedCount = Object.keys(state.occupied).length;
   const student = findStudent(state.enrollment);
   const checkin = state.checkins[state.enrollment];
-
   const patch = (p: Partial<State>) => setState((s) => ({ ...s, ...p }));
   const firstFree = (occ: Record<string, string>) => ALL_SEATS.find((id) => !occ[id]) ?? null;
 
   return {
     ...state,
     ready,
+    live,
     student,
     checkin,
     occupiedCount,
@@ -75,48 +109,59 @@ export function useSeatStore() {
 
     lookup(enrollment: string) {
       if (!findStudent(enrollment)) return patch({ enrollment, screen: 'notfound' });
-      patch({ enrollment, screen: state.checkins[enrollment] ? 'checkedin' : 'details' });
-    },
-    goToSeats() {
-      patch({ screen: 'seat', selectedSeat: firstFree(state.occupied) });
-    },
-    selectSeat(id: string) {
-      if (!state.occupied[id]) patch({ selectedSeat: id });
-    },
-    confirmCheckin(): { ok: true } | { ok: false; error: string } {
-      const seat = state.selectedSeat;
-      if (!seat) return { ok: false, error: 'Select a seat to continue.' };
-      if (state.occupied[seat]) return { ok: false, error: `Chair ${seat} was just taken. Pick another seat.` };
       setState((s) => ({
         ...s,
-        occupied: { ...s.occupied, [seat]: s.enrollment },
-        checkins: { ...s.checkins, [s.enrollment]: { seat, at: new Date().toISOString() } },
-        screen: 'checkedin',
+        enrollment,
+        screen: s.checkins[enrollment] ? 'checkedin' : 'details',
       }));
-      return { ok: true };
     },
-    checkOut() {
-      const c = state.checkins[state.enrollment];
-      if (!c) return patch({ screen: 'home' });
-      setState((s) => {
-        const occupied = { ...s.occupied };
-        delete occupied[c.seat];
-        const checkins = { ...s.checkins };
-        delete checkins[s.enrollment];
-        return {
+    goToSeats() {
+      setState((s) => ({ ...s, screen: 'seat', selectedSeat: s.selectedSeat && !s.occupied[s.selectedSeat] ? s.selectedSeat : firstFree(s.occupied) }));
+    },
+    selectSeat(id: string) {
+      setState((s) => (s.occupied[id] ? s : { ...s, selectedSeat: id }));
+    },
+    async confirmCheckin(): Promise<{ ok: true } | { ok: false; error: string }> {
+      const seat = stateRef.current.selectedSeat;
+      const enrollment = stateRef.current.enrollment;
+      if (!seat) return { ok: false, error: 'Select a seat to continue.' };
+      try {
+        const snap = await checkInSeat(enrollment, seat);
+        setState((s) => applyOccupancy({ ...s, screen: 'checkedin' }, snap));
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'Could not check in.' };
+      }
+    },
+    async checkOut() {
+      const enrollment = stateRef.current.enrollment;
+      const mine = stateRef.current.checkins[enrollment];
+      try {
+        const { snap, released } = await checkOutSeat(enrollment);
+        const done = released ?? mine;
+        setState((s) => applyOccupancy({
           ...s,
-          occupied,
-          checkins,
           screen: 'checkout',
           selectedSeat: null,
-          lastCheckout: { enrollment: s.enrollment, seat: c.seat, at: c.at, out: new Date().toISOString() },
-        };
-      });
+          lastCheckout: done
+            ? { enrollment, seat: done.seat, at: done.at, out: new Date().toISOString() }
+            : s.lastCheckout,
+        }, snap));
+      } catch {
+        patch({ screen: 'home' });
+      }
     },
     goHome: () => patch({ screen: 'home', enrollment: '', selectedSeat: null }),
     tryAgain: () => patch({ screen: 'home' }),
     back: (screen: Screen) => patch({ screen }),
-    reset: () => setState(initial()),
+    async reset() {
+      try {
+        const snap = await resetOccupancy();
+        setState(applyOccupancy(initial(), snap));
+      } catch {
+        setState(initial());
+      }
+    },
   };
 }
 export type SeatStore = ReturnType<typeof useSeatStore>;

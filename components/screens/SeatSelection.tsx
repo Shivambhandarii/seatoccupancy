@@ -16,7 +16,7 @@ export default function SeatSelection({ store }: { store: SeatStore }) {
     setError('');
     setLoading(true);
     await sleep(800);
-    const res = store.confirmCheckin();
+    const res = await store.confirmCheckin();
     if (!res.ok) { setError(res.error); setLoading(false); }
   }
 
@@ -27,7 +27,10 @@ export default function SeatSelection({ store }: { store: SeatStore }) {
       <div className="space-y-4 px-5 pt-6">
         <div>
           <h2 className="text-[32px] font-extrabold tracking-tight text-navy">Select Your Seat</h2>
-          <p className="text-[17px] text-ink">{store.available} seats available in {ROOM.name}.</p>
+          <p className="text-[17px] text-ink">
+            {store.available} seats available in {ROOM.name}
+            {store.live ? ' · live classroom' : ''}.
+          </p>
         </div>
 
         <div className="moving-border classroom-map-frame">

@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /classrooms/classroom-a {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['occupied', 'checkins', 'updatedAt']);
+    }
+  }
+}
