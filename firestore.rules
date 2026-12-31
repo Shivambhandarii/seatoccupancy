@@ -2,8 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /classrooms/classroom-a {
+      function validState(data) {
+        return data.keys().hasOnly(['occupied', 'checkins', 'updatedAt'])
+          && data.occupied is map && data.checkins is map
+          && data.updatedAt is string
+          && data.occupied.size() == data.checkins.size();
+      }
+
       allow read: if true;
-      allow write: if request.resource.data.keys().hasAll(['occupied', 'checkins', 'updatedAt']);
+      allow create: if validState(request.resource.data)
+        && request.resource.data.occupied.size() == 1;
+      // Each check-in or checkout changes at most one chair and one student.
+      allow update: if validState(request.resource.data)
+        && request.resource.data.occupied.diff(resource.data.occupied).affectedKeys().size() <= 1
+        && request.resource.data.checkins.diff(resource.data.checkins).affectedKeys().size() <= 1;
+      allow delete: if false;
     }
   }
 }

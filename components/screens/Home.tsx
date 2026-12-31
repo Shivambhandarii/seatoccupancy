@@ -25,7 +25,7 @@ export default function Home({ store }: { store: SeatStore }) {
 
   return (
     <div>
-      <HomeHeader onReset={store.reset} />
+      <HomeHeader />
 
       <section className="relative mx-4 mt-1 flex min-h-[300px] items-end overflow-hidden rounded-3xl shadow-card ring-1 ring-black/5">
         <Image

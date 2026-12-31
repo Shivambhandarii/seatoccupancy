@@ -1,4 +1,4 @@
-import { doc, onSnapshot, runTransaction, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { ALL_SEATS, findStudent } from './data';
 import { CLASSROOM_DOC, getDb, isFirebaseConfigured } from './firebase';
 import { emptyOccupancy, type Checkin, type OccupancySnapshot } from './occupancy';
@@ -100,10 +100,4 @@ export async function checkOutSeat(enrollment: string): Promise<{
     tx.set(ref, next);
     return { snap: next, released: c };
   });
-}
-
-export async function resetOccupancy(): Promise<OccupancySnapshot> {
-  const next = emptyOccupancy();
-  await setDoc(classroomRef(), next);
-  return next;
 }

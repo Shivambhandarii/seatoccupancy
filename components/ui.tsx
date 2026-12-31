@@ -1,7 +1,7 @@
 'use client';
-import { ButtonHTMLAttributes, ReactNode, useState } from 'react';
+import { ButtonHTMLAttributes, ReactNode } from 'react';
 import Image from 'next/image';
-import { Check, ChevronLeft, Loader2, Menu, RotateCcw } from 'lucide-react';
+import { Check, ChevronLeft, Loader2 } from 'lucide-react';
 
 /* ---------- Buttons ---------- */
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -44,8 +44,7 @@ export function Seal({ size = 64 }: { size?: number }) {
   );
 }
 
-export function HomeHeader({ onReset }: { onReset: () => void | Promise<void> }) {
-  const [open, setOpen] = useState(false);
+export function HomeHeader() {
   return (
     <header className="relative flex items-center gap-3 px-5 pb-3 pt-5">
       <Seal size={64} />
@@ -53,24 +52,6 @@ export function HomeHeader({ onReset }: { onReset: () => void | Promise<void> })
         <h1 className="text-[22px] font-extrabold tracking-tight text-navy">IIT ROORKEE</h1>
         <p className="text-[17px] text-ink">Right Seat Occupancy</p>
       </div>
-      <button
-        aria-label="Menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex h-12 w-12 items-center justify-center rounded-2xl bg-mist text-navy transition hover:bg-[#dfe8f8] active:scale-95"
-      >
-        <Menu className="h-6 w-6" />
-      </button>
-      {open && (
-        <div className="absolute right-5 top-[88px] z-30 w-60 rounded-2xl bg-white p-2 shadow-card ring-1 ring-black/5">
-          <button
-            onClick={() => { setOpen(false); onReset(); }}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] font-medium text-navy hover:bg-mist"
-          >
-            <RotateCcw className="h-4 w-4" /> Reset demo data
-          </button>
-        </div>
-      )}
     </header>
   );
 }

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ALL_SEATS, TOTAL_SEATS, findStudent } from './data';
 import type { OccupancySnapshot } from './occupancy';
-import { checkInSeat, checkOutSeat, resetOccupancy, subscribeOccupancy } from './occupancy-firestore';
+import { checkInSeat, checkOutSeat, subscribeOccupancy } from './occupancy-firestore';
 
 export type Screen = 'home' | 'details' | 'seat' | 'checkedin' | 'checkout' | 'notfound';
 type Checkin = { seat: string; at: string };
@@ -154,14 +154,6 @@ export function useSeatStore() {
     goHome: () => patch({ screen: 'home', enrollment: '', selectedSeat: null }),
     tryAgain: () => patch({ screen: 'home' }),
     back: (screen: Screen) => patch({ screen }),
-    async reset() {
-      try {
-        const snap = await resetOccupancy();
-        setState(applyOccupancy(initial(), snap));
-      } catch {
-        setState(initial());
-      }
-    },
   };
 }
 export type SeatStore = ReturnType<typeof useSeatStore>;

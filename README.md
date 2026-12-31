@@ -10,7 +10,7 @@ Numbers not in the roster open the "Not Found" screen.
 
 Classroom occupancy lives in Firestore (`classrooms/classroom-a`), so it works on **Vercel** and any device on the internet. Check-in uses a Firestore transaction so two students cannot take the same chair. The app listens with `onSnapshot`, so Available / Occupied and the seat map update live. `localStorage` only remembers your current screen, not the classroom.
 
-Home → menu → **Reset demo data** clears the shared Firestore document.
+Publish the included Firestore rules to prevent bulk resets. Each update can affect at most one chair and one enrollment. Enrollment lookup does not authenticate students or verify ownership of a reservation.
 
 ### 1. Create a Firebase project
 
