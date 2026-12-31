@@ -1,3 +1,4 @@
+import { activeSeats, DAY, expired, midnight, withoutCheckin } from './midnight';
 import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { ALL_SEATS, findStudent } from './data';
 import { CLASSROOM_DOC, getDb, isFirebaseConfigured } from './firebase';
@@ -39,6 +40,14 @@ export function parseOccupancy(raw: unknown): OccupancySnapshot {
   };
 }
 
+let cleanupNeeded = false;
+let cleanupRequest: Promise<Response> | undefined;
+function requestCleanup() {
+  return cleanupRequest ??= fetch('/api/expire-seats', {
+    method: 'POST', headers: { 'x-seat-expiry': '1' }
+  }).finally(() => { cleanupRequest = undefined; });
+}
+
 export function subscribeOccupancy(
   onSnap: (snap: OccupancySnapshot) => void,
   onError: (err: Error) => void,
@@ -47,23 +56,46 @@ export function subscribeOccupancy(
     onError(new OccupancyError('Firebase is not configured.'));
     return () => {};
   }
-  return onSnapshot(
-    classroomRef(),
-    (docSnap) => {
-      onSnap(docSnap.exists() ? parseOccupancy(docSnap.data()) : emptyOccupancy());
-    },
-    (err) => onError(err),
-  );
+  let latest: OccupancySnapshot | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  let stopped = false;
+
+  function refresh() {
+    clearTimeout(timer);
+    if (stopped) return;
+    const now = Date.now();
+    const active = latest && activeSeats(latest, now);
+    if (active) onSnap(active);
+    const stale = active !== latest;
+    cleanupNeeded = stale;
+    if (stale && !cleanupRequest) void requestCleanup().catch(() => undefined);
+    timer = setTimeout(refresh, stale ? 30000 : midnight(now) + DAY - now + 50);
+  }
+  const unsubscribe = onSnapshot(classroomRef(), (docSnap) => {
+    latest = docSnap.exists() ? parseOccupancy(docSnap.data()) : emptyOccupancy();
+    refresh();
+  }, onError);
+  document.addEventListener('visibilitychange', refresh);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', refresh);
+    unsubscribe();
+  };
 }
 
 export async function checkInSeat(enrollment: string, seat: string): Promise<OccupancySnapshot> {
   if (!findStudent(enrollment)) throw new OccupancyError('Enrollment not found.');
   if (!ALL_SEATS.includes(seat)) throw new OccupancyError('That chair is not on the map.');
 
+  if (cleanupNeeded) await requestCleanup();
   return runTransaction(getDb(), async (tx) => {
     const ref = classroomRef();
     const current = await tx.get(ref);
     const snap = current.exists() ? parseOccupancy(current.data()) : emptyOccupancy();
+    if (expired(snap, Date.now()).length) {
+      throw new OccupancyError('Midnight seat release in progress. Try again in a few seconds.');
+    }
     const existing = snap.checkins[enrollment];
     if (existing) {
       if (existing.seat === seat) return snap;
@@ -92,12 +124,27 @@ export async function checkOutSeat(enrollment: string): Promise<{
     const c = snap.checkins[enrollment];
     if (!c) return { snap, released: null };
 
-    const occupied = { ...snap.occupied };
-    if (occupied[c.seat] === enrollment) delete occupied[c.seat];
-    const checkins = { ...snap.checkins };
-    delete checkins[enrollment];
-    const next: OccupancySnapshot = { occupied, checkins, updatedAt: new Date().toISOString() };
+    const next = { ...withoutCheckin(snap, enrollment), updatedAt: new Date().toISOString() };
     tx.set(ref, next);
     return { snap: next, released: c };
   });
+}
+
+// Each transaction changes just one reservation, as required by firestore.rules.
+// A concurrent check-in triggers a fresh read and expiry check on retry.
+export async function releaseExpired() {
+  const now = Date.now();
+  for (let i = 0; i < ALL_SEATS.length; i++) {
+    const more = await runTransaction(getDb(), async tx => {
+      const ref = classroomRef();
+      const current = await tx.get(ref);
+      if (!current.exists()) return false;
+      const snap = parseOccupancy(current.data());
+      const ids = expired(snap, now);
+      if (!ids.length) return false;
+      tx.set(ref, { ...withoutCheckin(snap, ids[0]), updatedAt: new Date().toISOString() });
+      return ids.length > 1;
+    });
+    if (!more) return;
+  }
 }

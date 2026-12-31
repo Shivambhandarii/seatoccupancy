@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/expire-seats", "schedule": "30 18 * * *" }]
+}
